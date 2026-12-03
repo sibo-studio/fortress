@@ -1,0 +1,14 @@
+rules:
+  - id: fortress-no-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Ejecución dinámica de código (eval, new Function o temporizador con texto).
+      Prohibido por POL-03. Reescribe la lógica sin construir código en tiempo de ejecución.
+    metadata: {fortress-control: FTR-VAL-001, policy: POL-03, cwe: "CWE-95", confidence: HIGH}
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: Function(...)
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)

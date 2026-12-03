@@ -1,0 +1,17 @@
+rules:
+  - id: fortress-dangerous-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML con contenido no sanitizado (riesgo de XSS, POL-03).
+      Pasa el contenido por sanitizeHtml() de src/lib/security o evita HTML crudo.
+    metadata: {fortress-control: FTR-VAL-002, policy: POL-03, cwe: "CWE-79", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: '<$EL dangerouslySetInnerHTML={{__html: $X}} />'
+          - pattern: "{dangerouslySetInnerHTML: {__html: $X}}"
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern: $Y
+            - pattern-not: sanitizeHtml(...)

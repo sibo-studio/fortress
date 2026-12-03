@@ -1,0 +1,11 @@
+# Proveedores (POL-16). Ruta protegida. Un candidato no puede recibir datos de producción
+# hasta completar su revisión (docs/templates/vendor-review.md del framework).
+vendors:
+  - name: GitHub
+    purpose: Código, CI/CD y evidencias
+    data_classes: [INTERNAL]
+    status: candidate
+  - name: Vercel
+    purpose: Hosting y previews
+    data_classes: [PUBLIC, CONFIDENTIAL]
+    status: candidate

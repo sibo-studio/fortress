@@ -1,0 +1,266 @@
+# FORTRESS — puertas 1 a 8 en cada pull request (workflow reutilizable).
+# Lo llama el workflow `fortress.yml` de cada proyecto, fijado a un commit de este repositorio.
+name: fortress-pr
+
+on:
+  workflow_call:
+    inputs:
+      fortress-repo:
+        description: Repositorio del framework (owner/fortress)
+        type: string
+        required: true
+      fortress-sha:
+        description: Commit exacto del framework (40 caracteres)
+        type: string
+        required: true
+      node-version:
+        type: string
+        default: "22"
+      run-codeql:
+        description: true solo en repos públicos o con GitHub Code Security
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  OSV_VERSION: "2.7.1"
+  OSV_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+  SEMGREP_VERSION: "1.188.0"
+
+jobs:
+  gate-01-secrets:
+    name: "Puerta 1 · Secretos"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - name: Instalar Gitleaks verificado
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+      - name: Escanear commits del PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CONFIG=.fortress-framework/security/gitleaks/gitleaks.toml
+          if [ -n "$BASE_SHA" ]; then RANGE="$BASE_SHA..$HEAD_SHA"; else RANGE="HEAD~50..HEAD"; fi
+          /tmp/gitleaks git --config "$CONFIG" --redact --no-banner --log-opts="$RANGE" .
+      - name: .env.example sin valores y ningún .env versionado
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress check-env --project "$GITHUB_WORKSPACE"
+
+  gate-02-static:
+    name: "Puerta 2 · Análisis estático"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - name: Semgrep con reglas de FORTRESS
+        # Pendiente (ADR-0003): instalar desde un archivo con hashes (--require-hashes).
+        run: |
+          python3 -m pip install --user "semgrep==${SEMGREP_VERSION}"
+          semgrep scan --config .fortress-framework/security/semgrep/rules --error --metrics=off \
+            --exclude .fortress-framework --json --output semgrep.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: semgrep
+          path: semgrep.json
+          retention-days: 90
+
+  gate-02-codeql:
+    name: "Puerta 2 · CodeQL"
+    if: inputs.run-codeql
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  gate-03-dependencies:
+    name: "Puerta 3 · Dependencias"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - name: Excepciones de OSV sincronizadas
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress sync-osv --check --project "$GITHUB_WORKSPACE"
+      - name: OSV-Scanner verificado
+        run: |
+          curl -sSfL -o /tmp/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          CONFIG=""
+          if [ -f osv-scanner.toml ]; then CONFIG="--config=osv-scanner.toml"; fi
+          /tmp/osv-scanner scan source $CONFIG --lockfile=pnpm-lock.yaml --format=json --output=osv.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: osv
+          path: osv.json
+          retention-days: 90
+
+  gate-04-quality:
+    name: "Puertas 4 y 5 · Calidad y seguridad funcional"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Pruebas unitarias y de seguridad (puerta 5)
+        run: pnpm test
+      - run: pnpm build
+      - name: Perfil, CODEOWNERS, pnpm y Vercel
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress check-project --project "$GITHUB_WORKSPACE"
+      - name: Modelo de amenazas actualizado si el PR es riesgo-nuevo
+        if: github.event_name == 'pull_request'
+        working-directory: .fortress-framework
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ARGS=""
+          for f in $(git -C "$GITHUB_WORKSPACE" diff --name-only "$BASE_SHA...$HEAD_SHA"); do ARGS="$ARGS --changed-file $f"; done
+          python3 -m tools.fortress check-threat-model --project "$GITHUB_WORKSPACE" --labels "$LABELS" $ARGS
+
+  gate-07-pipeline:
+    name: "Puerta 7 · Integridad del pipeline"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - name: Actions fijadas, sin inyección, producción solo por etiqueta
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress check-workflows --dir "$GITHUB_WORKSPACE/.github/workflows"
+      - name: Versión de FORTRESS soportada
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress check-support --project "$GITHUB_WORKSPACE"
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+
+  gate-08-exceptions:
+    name: "Puerta 8 · Excepciones y proveedores"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: Dependencias del CLI de FORTRESS
+        run: bash .fortress-framework/tools/ensure-deps.sh
+      - working-directory: .fortress-framework
+        run: |
+          python3 -m tools.fortress check-exceptions --project "$GITHUB_WORKSPACE"
+          python3 -m tools.fortress check-vendors --project "$GITHUB_WORKSPACE"
+
+  gates-summary:
+    name: "Resumen de puertas"
+    if: always()
+    needs: [gate-01-secrets, gate-02-static, gate-02-codeql, gate-03-dependencies, gate-04-quality, gate-07-pipeline, gate-08-exceptions]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Escribir gates.json
+        env:
+          G1: ${{ needs.gate-01-secrets.result }}
+          G2: ${{ needs.gate-02-static.result }}
+          G2C: ${{ needs.gate-02-codeql.result }}
+          G3: ${{ needs.gate-03-dependencies.result }}
+          G4: ${{ needs.gate-04-quality.result }}
+          G7: ${{ needs.gate-07-pipeline.result }}
+          G8: ${{ needs.gate-08-exceptions.result }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          def r(v):
+              return {"success": "pass", "skipped": "skipped"}.get(v, "fail")
+          g2 = "fail" if "fail" in (r(os.environ["G2"]), r(os.environ["G2C"])) else "pass"
+          gates = {"gate-01": r(os.environ["G1"]), "gate-02": g2, "gate-03": r(os.environ["G3"]),
+                   "gate-04": r(os.environ["G4"]), "gate-05": r(os.environ["G4"]),
+                   "gate-06": "skipped", "gate-07": r(os.environ["G7"]), "gate-08": r(os.environ["G8"])}
+          json.dump(gates, open("gates.json", "w"), indent=2)
+          print(json.dumps(gates, indent=2))
+          raise SystemExit(1 if "fail" in gates.values() else 0)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fortress-gates
+          path: gates.json
+          retention-days: 90

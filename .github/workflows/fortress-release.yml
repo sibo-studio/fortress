@@ -1,0 +1,173 @@
+# FORTRESS — publicación (puertas 9 y 10, SBOM, evidencias, producción, verificación).
+# El proyecto lo llama al empujar una etiqueta v*, DESPUÉS de volver a correr fortress-pr.
+name: fortress-release
+
+on:
+  workflow_call:
+    inputs:
+      fortress-repo:
+        type: string
+        required: true
+      fortress-sha:
+        type: string
+        required: true
+      node-version:
+        type: string
+        default: "22"
+      production-url:
+        type: string
+        required: true
+      vercel-cli-version:
+        type: string
+        default: "58.4.4"
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+      VERCEL_ORG_ID:
+        required: true
+      VERCEL_PROJECT_ID:
+        required: true
+      EVIDENCE_S3_ENDPOINT:
+        required: false
+      EVIDENCE_S3_BUCKET:
+        required: false
+      EVIDENCE_S3_ACCESS_KEY_ID:
+        required: false
+      EVIDENCE_S3_SECRET_ACCESS_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate-09-tag:
+    name: "Puerta 9 · Etiqueta válida sobre main"
+    runs-on: ubuntu-24.04
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Formato vX.Y.Z y commit contenido en main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Etiqueta inválida: $TAG"; exit 1; }
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "El commit etiquetado no está en main"; exit 1; }
+
+  sbom-and-evidence:
+    name: "Puerta 10 · SBOM y paquete de evidencias"
+    needs: gate-09-tag
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - run: bash .fortress-framework/tools/ensure-deps.sh
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fortress-gates
+          path: gates
+      - name: Proyecto listo para publicar (modelo aprobado, proveedores revisados)
+        working-directory: .fortress-framework
+        run: python3 -m tools.fortress check-project --release --project "$GITHUB_WORKSPACE"
+      - name: Construir y verificar evidencias
+        env:
+          TAG: ${{ github.ref_name }}
+        working-directory: .fortress-framework
+        run: |
+          GATES=$(python3 -c "import json;g=json.load(open('$GITHUB_WORKSPACE/gates/gates.json'));print(' '.join(f'--gate {k}={v}' for k,v in g.items()))")
+          python3 -m tools.fortress exceptions-report --project "$GITHUB_WORKSPACE" > "$GITHUB_WORKSPACE/exceptions-report.md"
+          python3 -m tools.fortress evidence --project "$GITHUB_WORKSPACE" --out "$GITHUB_WORKSPACE/evidence" \
+            --version "$TAG" --commit "$GITHUB_SHA" $GATES \
+            --input "$GITHUB_WORKSPACE/sbom.cdx.json" --input "$GITHUB_WORKSPACE/gates/gates.json" \
+            --input "$GITHUB_WORKSPACE/exceptions-report.md"
+          python3 -m tools.fortress verify-evidence "$GITHUB_WORKSPACE/evidence"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fortress-evidence
+          path: evidence
+          retention-days: 400
+      - name: Copia de evidencias fuera de GitHub (opcional, POL-13)
+        env:
+          S3_ENDPOINT: ${{ secrets.EVIDENCE_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.EVIDENCE_S3_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.EVIDENCE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCE_S3_SECRET_ACCESS_KEY }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$S3_BUCKET" ]; then echo "Sin bucket configurado: se omite la copia externa"; exit 0; fi
+          aws s3 cp --recursive evidence "s3://${S3_BUCKET}/${REPO}/${TAG}/" --endpoint-url "$S3_ENDPOINT"
+
+  deploy-production:
+    name: "Producción"
+    needs: sbom-and-evidence
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: ${{ inputs.production-url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_CLI: vercel@${{ inputs.vercel-cli-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Construir y publicar con Vercel CLI
+        run: |
+          pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  verify-production:
+    name: "Verificación posterior"
+    needs: deploy-production
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Salud y cabeceras de seguridad en producción
+        env:
+          URL: ${{ inputs.production-url }}
+        run: |
+          curl -sSf "$URL/api/health" | grep -q '"ok"'
+          H=$(curl -sSI "$URL/")
+          for h in content-security-policy strict-transport-security x-content-type-options referrer-policy permissions-policy; do
+            echo "$H" | grep -qi "^$h:" || { echo "Falta $h en producción"; exit 1; }
+          done
+          if echo "$H" | grep -qi '^x-powered-by:'; then echo "x-powered-by presente"; exit 1; fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fortress-evidence
+          path: evidence
+      - name: Adjuntar evidencias a la versión de GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          tar -czf "evidence-${TAG}.tgz" evidence
+          gh release create "$TAG" "evidence-${TAG}.tgz" --repo "$REPO" --title "$TAG" \
+            --notes "Publicado por FORTRESS. Evidencias y SBOM adjuntos." --verify-tag

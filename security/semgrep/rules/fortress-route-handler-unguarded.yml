@@ -1,0 +1,24 @@
+rules:
+  - id: fortress-route-handler-unguarded
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Route Handler (GET/POST/PUT/PATCH/DELETE) sin authorize() ni assertPublic() (POL-02).
+    metadata: {fortress-control: FTR-AUTHZ-002B, policy: POL-02, cwe: "CWE-862", confidence: MEDIUM}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              export async function $M(...) { ... }
+          - pattern: |
+              export function $M(...) { ... }
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(GET|POST|PUT|PATCH|DELETE)$
+      - pattern-not: |
+          export async function $M(...) { ... await authorize(...); ... }
+      - pattern-not: |
+          export async function $M(...) { ... const $S = await authorize(...); ... }
+      - pattern-not: |
+          export async function $M(...) { ... assertPublic(...); ... }
+      - pattern-not: |
+          export function $M(...) { ... assertPublic(...); ... }

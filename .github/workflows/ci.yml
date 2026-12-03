@@ -1,0 +1,43 @@
+# CI del propio framework FORTRESS.
+name: fortress-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  framework:
+    name: Framework, CLI, hook y plantilla
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/ensure-deps.sh --dev
+      - name: Políticas, catálogo y reglas
+        run: python3 -m tools.fortress validate-framework
+      - name: Pruebas del CLI, del hook y del testbed
+        run: python3 -m pytest -q
+      - name: Workflows del framework
+        run: python3 -m tools.fortress check-workflows --dir .github/workflows
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Pruebas de la plantilla (sin dependencias externas)
+        working-directory: templates/nextjs-app
+        run: node --test "tests/unit/**/*.test.ts" "tests/security/**/*.test.ts"
+
+  semgrep-rules:
+    name: Reglas Semgrep (semgrep --test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install --user "semgrep==1.188.0"
+          semgrep --test security/semgrep/rules

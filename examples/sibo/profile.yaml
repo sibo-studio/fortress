@@ -1,0 +1,26 @@
+# Perfil propuesto para SIBÖ v1 (POL-15). Borrador del security-architect; requiere tu aprobación.
+project:
+  id: sibo-web
+  name: SIBÖ
+  owner: Justin
+  client: null
+hosting: vercel
+features: []          # sin cuentas de usuario, sin base de datos propia en v1
+data:
+  - name: contenido público del sitio
+    class: PUBLIC
+  - name: nombre de quien escribe en el formulario
+    class: CONFIDENTIAL
+    retention: 12 meses
+  - name: correo y teléfono de contacto
+    class: CONFIDENTIAL
+    retention: 12 meses
+  - name: mensaje del formulario
+    class: CONFIDENTIAL
+    retention: 12 meses
+  - name: registros técnicos (redactados)
+    class: INTERNAL
+    retention: 90 días
+asvs:
+  level: 2
+threat_model: docs/threat-model.md

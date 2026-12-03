@@ -1,0 +1,12 @@
+# Hooks locales de git (FORTRESS). Ruta protegida. Requiere gitleaks y semgrep instalados.
+pre-commit:
+  parallel: true
+  commands:
+    gitleaks:
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+    semgrep:
+      glob: "*.{ts,tsx,js,jsx}"
+      run: semgrep scan --config .fortress/semgrep --error --quiet {staged_files}
+    typecheck:
+      glob: "*.{ts,tsx}"
+      run: pnpm typecheck

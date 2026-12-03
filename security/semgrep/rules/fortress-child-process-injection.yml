@@ -1,0 +1,17 @@
+rules:
+  - id: fortress-child-process-injection
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Comando del sistema armado con texto o ejecutado con shell. Usa execFile/spawn con
+      argumentos en arreglo y sin shell (POL-03).
+    metadata: {fortress-control: FTR-VAL-005, policy: POL-03, cwe: "CWE-78", confidence: HIGH}
+    pattern-either:
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+      - pattern: exec(`...${$X}...`, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+      - pattern: $CP.exec($A + $B, ...)
+      - pattern: exec($A + $B, ...)
+      - pattern: execSync($A + $B, ...)
+      - pattern: "spawn($CMD, $ARGS, {..., shell: true, ...})"

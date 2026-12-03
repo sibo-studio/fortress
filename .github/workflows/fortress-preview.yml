@@ -1,0 +1,78 @@
+# FORTRESS — puerta 6 (DAST) y pruebas de punta a punta contra el preview de un PR.
+# El proyecto lo llama cuando Vercel informa un despliegue de preview exitoso (deployment_status).
+name: fortress-preview
+
+on:
+  workflow_call:
+    inputs:
+      fortress-repo:
+        type: string
+        required: true
+      fortress-sha:
+        type: string
+        required: true
+      node-version:
+        type: string
+        default: "22"
+    secrets:
+      VERCEL_AUTOMATION_BYPASS_SECRET:
+        description: Permite escanear previews protegidos por Vercel Authentication
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate-06-dast:
+    name: "Puerta 6 · ZAP baseline y Playwright contra el preview"
+    if: github.event.deployment_status.state == 'success' && github.event.deployment_status.environment != 'Production'
+    runs-on: ubuntu-24.04
+    env:
+      BASE_URL: ${{ github.event.deployment_status.environment_url }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - name: La URL es un preview de Vercel (nunca producción ni terceros)
+        run: |
+          case "$BASE_URL" in
+            https://*.vercel.app) echo "Objetivo permitido: $BASE_URL" ;;
+            *) echo "Objetivo no permitido para DAST: $BASE_URL"; exit 1 ;;
+          esac
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Pruebas de punta a punta y cabeceras
+        run: pnpm test:e2e
+      - name: Preparar regla de ZAP y cabecera de acceso al preview
+        id: zap
+        run: |
+          OPTS="-a"
+          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            OPTS="$OPTS -z \"-config replacer.full_list(0).description=vercel-bypass -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=x-vercel-protection-bypass -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=${VERCEL_AUTOMATION_BYPASS_SECRET}\""
+          fi
+          {
+            echo "opts<<ZAPEOF"
+            echo "$OPTS"
+            echo "ZAPEOF"
+          } >> "$GITHUB_OUTPUT"
+          cp .fortress-framework/security/zap/rules.tsv .zap-rules.tsv
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ env.BASE_URL }}
+          rules_file_name: .zap-rules.tsv
+          cmd_options: ${{ steps.zap.outputs.opts }}
+          fail_action: true
+          allow_issue_writing: false
+          artifact_name: zap-baseline

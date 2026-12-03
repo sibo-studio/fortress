@@ -1,0 +1,16 @@
+name: fortress-preview
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  dast:
+    uses: "{{FORTRESS_REPO}}/.github/workflows/fortress-preview.yml@{{FORTRESS_SHA}}" # FORTRESS {{FORTRESS_VERSION}}
+    with:
+      fortress-repo: "{{FORTRESS_REPO}}"
+      fortress-sha: "{{FORTRESS_SHA}}"
+    secrets:
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

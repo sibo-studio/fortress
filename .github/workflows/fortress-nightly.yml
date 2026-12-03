@@ -1,0 +1,107 @@
+# FORTRESS — revisiones programadas sobre main: dependencias, historial completo y ZAP completo.
+name: fortress-nightly
+
+on:
+  workflow_call:
+    inputs:
+      fortress-repo:
+        type: string
+        required: true
+      fortress-sha:
+        type: string
+        required: true
+      staging-url:
+        description: URL de staging para el ZAP completo semanal (vacío = omitir)
+        type: string
+        default: ""
+      full-scan:
+        description: true el día del escaneo completo semanal
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  OSV_VERSION: "2.7.1"
+  OSV_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+
+jobs:
+  scan:
+    name: Dependencias, historial y excepciones
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - run: bash .fortress-framework/tools/ensure-deps.sh
+      - name: Herramientas verificadas
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          curl -sSfL -o /tmp/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+      - name: Revisión completa
+        id: checks
+        continue-on-error: true
+        run: |
+          set +e
+          FAIL=0
+          /tmp/gitleaks git --config .fortress-framework/security/gitleaks/gitleaks.toml --redact --no-banner . || FAIL=1
+          CONFIG=""; [ -f osv-scanner.toml ] && CONFIG="--config=osv-scanner.toml"
+          /tmp/osv-scanner scan source $CONFIG --lockfile=pnpm-lock.yaml || FAIL=1
+          (cd .fortress-framework && python3 -m tools.fortress check-exceptions --project "$GITHUB_WORKSPACE") || FAIL=1
+          (cd .fortress-framework && python3 -m tools.fortress check-vendors --project "$GITHUB_WORKSPACE") || FAIL=1
+          (cd .fortress-framework && python3 -m tools.fortress check-support --project "$GITHUB_WORKSPACE") || FAIL=1
+          exit $FAIL
+      - name: Abrir issue si hay hallazgos nuevos
+        if: steps.checks.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --title "FORTRESS: hallazgos en la revisión programada" \
+            --label "seguridad" --body "La revisión programada encontró problemas. Detalle: $RUN_URL" || true
+          exit 1
+
+  zap-full:
+    name: ZAP completo contra staging (semanal)
+    if: inputs.full-scan && inputs.staging-url != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Solo staging propio
+        env:
+          TARGET: ${{ inputs.staging-url }}
+        run: |
+          case "$TARGET" in
+            https://staging.*|https://*-staging.vercel.app|https://*-staging-*.vercel.app) echo "ok" ;;
+            *) echo "El escaneo activo solo se permite contra staging: $TARGET"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.fortress-repo }}
+          ref: ${{ inputs.fortress-sha }}
+          path: .fortress-framework
+          persist-credentials: false
+      - run: cp .fortress-framework/security/zap/rules.tsv .zap-rules.tsv
+      - uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
+        with:
+          target: ${{ inputs.staging-url }}
+          rules_file_name: .zap-rules.tsv
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: zap-full

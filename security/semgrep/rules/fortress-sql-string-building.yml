@@ -1,0 +1,19 @@
+rules:
+  - id: fortress-sql-string-building
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Consulta SQL armada con texto o con una API "Unsafe". Usa consultas parametrizadas,
+      el ORM o plantillas etiquetadas seguras (POL-08).
+    metadata: {fortress-control: FTR-DB-001, policy: POL-08, cwe: "CWE-89", confidence: HIGH}
+    pattern-either:
+      - pattern: $DB.$queryRawUnsafe(...)
+      - pattern: $DB.$executeRawUnsafe(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.$M(`...${$X}...`, ...)
+              - pattern: $DB.$M("..." + $X, ...)
+              - pattern: $DB.$M($X + "...", ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(query|execute|raw|unsafe|exec)$

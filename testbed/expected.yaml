@@ -1,0 +1,46 @@
+# Hallazgos que FORTRESS debe producir sobre el testbed (criterio: 100 % detectados).
+fortress_cli:
+  check-project:
+    - PROFILE_FEATURE          # feature desconocida
+    - DATA_UNCLASSIFIED        # clase de dato inválida
+    - RESTRICTED_REVIEW        # datos RESTRICTED sin revisión externa
+    - PROFILE_RECOVERY         # database sin RPO/RTO
+    - ENV_EXAMPLE_VALUE        # .env.example con valor
+    - ENV_TRACKED              # .env.local versionado
+    - CODEOWNERS_PATH          # /src/lib/security/ sin dueño
+    - PM_NOT_PNPM
+    - PM_FOREIGN_LOCK
+    - PM_RANGE
+    - PM_RELEASE_AGE
+    - PM_BUILD_SCRIPTS
+    - PM_STRICT_BUILDS
+    - VERCEL_AUTODEPLOY
+    - EXCEPTION_EXPIRED
+    - EXCEPTION_RENEWALS
+    - EXCEPTION_TOO_LONG
+    - EXCEPTION_APPROVAL
+    - VENDOR_REVIEW_INCOMPLETE
+    - VENDOR_REVIEW_STALE
+    - FORTRESS_UNKNOWN_VERSION
+  check-workflows:
+    - WF_PR_TARGET
+    - WF_PERMISSIONS
+    - WF_UNPINNED
+    - WF_INJECTION
+    - WF_CURL_PIPE_SH
+    - WF_UNVERIFIED_DOWNLOAD
+    - WF_PROD_NOT_TAG
+  check-threat-model:   # con --labels riesgo-nuevo y sin cambios en el modelo
+    - THREAT_MODEL_NOT_UPDATED
+# Verificado en CI con las herramientas reales (no disponibles en este entorno de construcción).
+semgrep:
+  - fortress-server-action-unguarded     # src/server/actions/admin.ts
+  - fortress-route-handler-unguarded     # src/app/api/users/route.ts
+  - fortress-dangerous-html              # src/app/unsafe/page.tsx
+  - fortress-no-eval                     # src/lib/legacy.ts
+  - fortress-token-in-web-storage
+  - fortress-sql-string-building
+  - fortress-child-process-injection
+  - fortress-log-sensitive
+gitleaks:
+  - github-pat                           # .env.local

@@ -1,0 +1,8 @@
+# CodeQL (puerta 2). Solo en repos públicos o con GitHub Code Security.
+name: fortress-codeql
+queries:
+  - uses: security-extended
+paths-ignore:
+  - testbed
+  - security/semgrep/rules
+  - "**/*.spec.ts"

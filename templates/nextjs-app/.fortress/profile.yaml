@@ -1,0 +1,14 @@
+project:
+  id: CAMBIAR
+  name: CAMBIAR
+  owner: CAMBIAR
+  client: null
+hosting: vercel
+# features posibles: auth, api, database, storage, payments, admin
+features: []
+data:
+  - name: contenido público del sitio
+    class: PUBLIC
+asvs:
+  level: 2
+threat_model: docs/threat-model.md

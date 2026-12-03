@@ -1,0 +1,7 @@
+# Versiones de FORTRESS y su estado de soporte. Fuente de `fortress check-support`.
+# supported: reciben correcciones. deprecated: advertencia en cada PR.
+# unsupported: bloquean publicaciones 30 días después de "since".
+minimum-supported-version: 1.0.0
+supported: [1.0.x]
+deprecated: []
+unsupported: []

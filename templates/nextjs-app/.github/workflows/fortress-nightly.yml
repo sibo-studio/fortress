@@ -1,0 +1,20 @@
+name: fortress-nightly
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+    - cron: "17 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  nightly:
+    uses: "{{FORTRESS_REPO}}/.github/workflows/fortress-nightly.yml@{{FORTRESS_SHA}}" # FORTRESS {{FORTRESS_VERSION}}
+    with:
+      fortress-repo: "{{FORTRESS_REPO}}"
+      fortress-sha: "{{FORTRESS_SHA}}"
+      staging-url: ${{ vars.STAGING_URL }}
+      full-scan: ${{ github.event.schedule == '17 8 * * 1' }}

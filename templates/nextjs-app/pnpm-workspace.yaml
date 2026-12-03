@@ -1,0 +1,12 @@
+# Configuración de pnpm 12 (POL-06). Ruta protegida.
+# Esperar 24 h antes de instalar versiones recién publicadas.
+minimumReleaseAge: 1440
+# Scripts de instalación: todo paquete no listado queda bloqueado. Agregar uno exige justificarlo
+# en el PR (por ejemplo `sharp: true` si se optimizan imágenes en el servidor).
+allowBuilds: {}
+# La instalación falla si una dependencia trae scripts sin revisar.
+strictDepBuilds: true
+# Rechazar dependencias transitivas desde git o tarballs.
+blockExoticSubdeps: true
+# Rechazar una versión publicada con menos garantías de procedencia que la anterior.
+trustPolicy: no-downgrade

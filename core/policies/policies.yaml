@@ -1,0 +1,157 @@
+# Fuente única de las políticas de FORTRESS.
+# Los archivos POL-XX.md se generan desde aquí con:  python3 -m tools.fortress render-policies
+# No edites los .md a mano: CI falla si no coinciden con este archivo.
+version: 1
+owner_role: responsable-de-seguridad
+policies:
+  - id: POL-01
+    title: Autenticación
+    purpose: Que solo personas legítimas inicien sesión, con mecanismos probados y no inventados.
+    rules:
+      - Usar una librería o un proveedor de identidad probado; está prohibido escribir un sistema de login propio.
+      - MFA obligatorio para cuentas con rol de administrador.
+      - Sesiones en cookies con HttpOnly, Secure y SameSite=Lax o Strict; nunca tokens de sesión en localStorage.
+      - Expiración de sesión por inactividad y absoluta, definidas por proyecto en profile.yaml.
+      - Mensajes de error de login genéricos; nunca revelan si el usuario existe.
+    applies_when: El proyecto tiene cuentas de usuario (feature auth).
+  - id: POL-02
+    title: Autorización
+    purpose: Que cada acción se permita solo a quien corresponde, verificado en el servidor.
+    rules:
+      - Denegar por defecto; todo permiso se declara en la tabla de políticas del proyecto.
+      - Verificar permisos en la capa de acceso a datos (src/server/), no solo en el middleware o proxy.
+      - Toda Server Action y todo Route Handler llama a authorize() o declara explícitamente assertPublic() con motivo.
+      - Verificar la pertenencia del recurso (que el registro pertenece al usuario o a su organización).
+    applies_when: Siempre.
+  - id: POL-03
+    title: Validación de entradas
+    purpose: Que ningún dato externo llegue a la lógica sin validarse contra un esquema.
+    rules:
+      - Todo dato que entra (formularios, API, parámetros, cabeceras usadas, variables de entorno) pasa por un esquema Zod.
+      - Lo que no cumple el esquema se rechaza; no se intenta corregir.
+      - Prohibidos eval, new Function y dangerouslySetInnerHTML sin sanitizar.
+      - La salida se codifica según el contexto; React codifica por defecto y no se desactiva.
+    applies_when: Siempre.
+  - id: POL-04
+    title: Protección web
+    purpose: Reducir XSS, clickjacking, CSRF, SSRF y fugas mediante cabeceras y defaults seguros.
+    rules:
+      - Cabeceras obligatorias en todas las respuestas - CSP con nonce y sin unsafe-inline ni unsafe-eval en scripts, HSTS, X-Content-Type-Options, frame-ancestors 'none', Referrer-Policy, Permissions-Policy.
+      - Sin cabecera X-Powered-By ni versiones de servidor.
+      - Protección CSRF - las Server Actions verifican Origin; los formularios externos usan token.
+      - Las llamadas salientes del servidor solo van a dominios de una lista permitida (SSRF).
+      - Límite de solicitudes en todo endpoint público.
+    applies_when: Siempre.
+  - id: POL-05
+    title: Secretos
+    purpose: Que ningún secreto quede expuesto en código, historial, registros o equipos de desarrollo.
+    rules:
+      - Ningún secreto en el código, el historial de git, los registros, los issues ni la computadora de un agente.
+      - Un secreto distinto por ambiente; los de producción solo existen en el ambiente production de CI y en el proveedor.
+      - Rotación inmediata al salir un colaborador, ante cualquier sospecha y según el calendario del proveedor.
+      - .env.example solo contiene nombres de variables, nunca valores.
+    applies_when: Siempre.
+  - id: POL-06
+    title: Dependencias y cadena de suministro
+    purpose: Evitar que una dependencia o action comprometida entre al producto.
+    rules:
+      - Lockfile congelado en CI (pnpm install --frozen-lockfile).
+      - Esperar al menos 1440 minutos antes de instalar versiones recién publicadas (minimumReleaseAge).
+      - Scripts de instalación bloqueados salvo lista permitida explícita (allowBuilds, strictDepBuilds).
+      - Sin dependencias transitivas desde git o tarballs (blockExoticSubdeps) y trustPolicy no-downgrade.
+      - Toda GitHub Action fijada por commit completo de 40 caracteres; binarios descargados verificados por checksum.
+      - Plazos de corrección según POL-14.
+    applies_when: Siempre.
+  - id: POL-07
+    title: Seguridad de API
+    purpose: Que las API tengan las mismas garantías que la interfaz.
+    rules:
+      - Mismas reglas de autenticación y autorización que la interfaz.
+      - Esquema de entrada y de salida en cada endpoint; la salida no expone campos internos.
+      - Límite de solicitudes y tamaño máximo de cuerpo.
+      - CORS cerrado por defecto; orígenes permitidos explícitos.
+      - Errores sin trazas ni detalles internos.
+    applies_when: El proyecto expone API (feature api).
+  - id: POL-08
+    title: Protección de bases de datos
+    purpose: Que la base de datos no sea alcanzable ni abusable más allá de lo necesario.
+    rules:
+      - Solo consultas parametrizadas u ORM; prohibido SQL armado con texto.
+      - Un usuario de base de datos por ambiente con mínimo privilegio; las migraciones usan otro rol.
+      - Sin acceso público a la base de datos; TLS obligatorio; cifrado en reposo.
+      - Si se usa Supabase o similar, Row Level Security activado en toda tabla expuesta.
+      - Datos reales nunca fuera de producción.
+    applies_when: El proyecto tiene base de datos (feature database).
+  - id: POL-09
+    title: Registro de auditoría
+    purpose: Poder reconstruir qué pasó, quién lo hizo y cuándo.
+    rules:
+      - Registros JSON estructurados con eventos de seguridad - login, fallos de login, cambios de permisos, acciones de administrador, bloqueos por límite de solicitudes, errores de autorización.
+      - Sin secretos ni datos CONFIDENTIAL o RESTRICTED en los registros; se redactan automáticamente.
+      - Retención mínima de 90 días fuera del servidor de la aplicación.
+      - Cada solicitud lleva un identificador de correlación.
+    applies_when: Siempre.
+  - id: POL-10
+    title: Backups y recuperación
+    purpose: Poder volver a operar tras una pérdida o corrupción de datos.
+    rules:
+      - Backups cifrados en una cuenta distinta a la de producción.
+      - RPO y RTO definidos por proyecto en profile.yaml (SIBÖ - 24 h y 4 h).
+      - Prueba de restauración cada trimestre, registrada como evidencia.
+    applies_when: El proyecto guarda datos (feature database o storage).
+  - id: POL-11
+    title: Separación de ambientes
+    purpose: Que un error o compromiso en un ambiente no alcance a otro.
+    rules:
+      - Cuatro ambientes - local, preview, staging y production.
+      - Cuentas, secretos y datos separados por ambiente.
+      - Solo CI publica en production, desde una etiqueta v* protegida.
+      - El despliegue automático del proveedor a producción desde git está desactivado.
+    applies_when: Siempre.
+  - id: POL-12
+    title: Revisión antes de publicar
+    purpose: Que nada llegue a producción sin pasar las puertas de FORTRESS.
+    rules:
+      - Todo cambio entra por pull request con comprobaciones obligatorias en verde.
+      - Las rutas protegidas requieren aprobación humana.
+      - Cada versión publicada deja un paquete de evidencias y un informe del Release Auditor.
+    applies_when: Siempre.
+  - id: POL-13
+    title: Identidad y acceso
+    purpose: Proteger las cuentas que controlan el código, el pipeline y la infraestructura.
+    rules:
+      - MFA en todas las cuentas - GitHub, hosting, Cloudflare, Supabase, correo y registrador del dominio.
+      - Llaves FIDO2 (física o passkey) para administradores y propietarios.
+      - SMS prohibido como segundo factor.
+      - Mínimo dos propietarios de la organización de GitHub, personas distintas.
+      - Tokens con permisos mínimos y fecha de caducidad; nunca tokens clásicos sin caducidad.
+      - Revisión de accesos cada trimestre, con evidencia.
+    applies_when: Siempre.
+  - id: POL-14
+    title: Gestión de vulnerabilidades
+    purpose: Que toda vulnerabilidad tenga severidad, responsable y plazo, o un riesgo aceptado formalmente.
+    rules:
+      - Severidad base por CVSS (v4 si existe, si no v3.1).
+      - Sube a Crítica si está en el catálogo KEV de CISA o si es explotable sin autenticación desde internet.
+      - Puede bajar un nivel si el código no es alcanzable o es solo de desarrollo, con justificación aprobada por una persona.
+      - Plazos - Crítica 48 h, Alta 7 días, Media 30 días, Baja próxima versión y máximo 90 días.
+      - El plazo empieza en la detección por FORTRESS.
+      - Aceptar un riesgo Alta o Crítica requiere al responsable de seguridad y al dueño del proyecto.
+    applies_when: Siempre.
+  - id: POL-15
+    title: Clasificación de datos
+    purpose: Que cada dato tenga un nivel y herede los controles de ese nivel.
+    rules:
+      - Niveles - PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED.
+      - Todo tipo de dato del proyecto se declara en profile.yaml con su nivel.
+      - El nivel más alto del proyecto define los controles exigidos.
+      - Datos RESTRICTED exigen revisión externa antes de publicar.
+    applies_when: Siempre.
+  - id: POL-16
+    title: Proveedores externos
+    purpose: Que ningún servicio externo entre sin revisión de su riesgo.
+    rules:
+      - Ningún proveedor se integra sin revisión documentada en .fortress/vendors.yaml.
+      - La revisión cubre certificaciones, incidentes, autenticación, datos compartidos, región, salida y costo.
+      - Se revisa cada año o tras un incidente del proveedor.
+    applies_when: Siempre.

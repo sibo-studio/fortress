@@ -1,0 +1,15 @@
+# Excepciones aprobadas (POL-14). Ruta protegida: solo una persona las aprueba.
+# Máximo 90 días por periodo y 2 renovaciones. Severidad alta o crítica: security-lead + project-owner.
+#
+# Ejemplo:
+# - id: EXC-2026-001
+#   finding: {tool: osv, id: GHSA-xxxx-xxxx-xxxx}
+#   severity: medium
+#   reason: La función vulnerable no se usa; el parche rompe la compilación.
+#   risk_accepted: Riesgo bajo mientras no se use la API afectada.
+#   owner: Justin
+#   approvals:
+#     - {by: Justin, role: security-lead, date: 2026-12-03}
+#   expires: 2027-03-01
+#   renewals: []
+exceptions: []

@@ -1,0 +1,12 @@
+# Rutas protegidas de FORTRESS (POL-12). Un cambio aquí requiere aprobación del dueño.
+/.github/               {{CODEOWNER}}
+/.fortress/             {{CODEOWNER}}
+/.claude/               {{CODEOWNER}}
+/CLAUDE.md              {{CODEOWNER}}
+/lefthook.yml           {{CODEOWNER}}
+/docs/threat-model*     {{CODEOWNER}}
+/src/lib/security/      {{CODEOWNER}}
+/src/server/policy.ts   {{CODEOWNER}}
+/vercel.json            {{CODEOWNER}}
+/pnpm-workspace.yaml    {{CODEOWNER}}
+/SECURITY.md            {{CODEOWNER}}

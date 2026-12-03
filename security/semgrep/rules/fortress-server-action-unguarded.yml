@@ -1,0 +1,24 @@
+rules:
+  - id: fortress-server-action-unguarded
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Server Action exportada sin authorize() ni assertPublic(). Toda acción del servidor
+      debe verificar permisos o declarar explícitamente que es pública (POL-02).
+    metadata: {fortress-control: FTR-AUTHZ-002, policy: POL-02, cwe: "CWE-862", confidence: MEDIUM}
+    patterns:
+      - pattern-inside: |
+          "use server";
+          ...
+      - pattern: |
+          export async function $F(...) { ... }
+      - pattern-not: |
+          export async function $F(...) { ... authorize(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... await authorize(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... const $S = await authorize(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... const $S = authorize(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... assertPublic(...); ... }

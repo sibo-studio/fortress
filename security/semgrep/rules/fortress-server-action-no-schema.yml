@@ -1,0 +1,21 @@
+rules:
+  - id: fortress-server-action-no-schema
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Server Action que recibe datos sin validarlos con un esquema (.parse o .safeParse) (POL-03).
+    metadata: {fortress-control: FTR-VAL-003, policy: POL-03, cwe: "CWE-20", confidence: MEDIUM}
+    patterns:
+      - pattern-inside: |
+          "use server";
+          ...
+      - pattern: |
+          export async function $F($P, ...) { ... }
+      - pattern-not: |
+          export async function $F($P, ...) { ... $SCHEMA.parse(...); ... }
+      - pattern-not: |
+          export async function $F($P, ...) { ... const $V = $SCHEMA.parse(...); ... }
+      - pattern-not: |
+          export async function $F($P, ...) { ... const $V = $SCHEMA.safeParse(...); ... }
+      - pattern-not: |
+          export async function $F($P, ...) { ... const $V = await $SCHEMA.parseAsync(...); ... }

@@ -1,0 +1,21 @@
+rules:
+  - id: fortress-log-sensitive
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      console registra un valor que parece sensible (sesión, token, contraseña, cookies o cabeceras).
+      Usa el logger de FORTRESS, que redacta estos campos (POL-09).
+    metadata: {fortress-control: FTR-LOG-003, policy: POL-09, cwe: "CWE-532", confidence: MEDIUM}
+    patterns:
+      - pattern: console.$LOG(..., $X, ...)
+      - metavariable-regex:
+          metavariable: $LOG
+          regex: ^(log|info|debug|warn|error|trace)$
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern: $Y
+            - pattern-not: '"..."'
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*\b(session|token|password|passwd|secret|api_?key|cookies?|headers|authorization)\b.*

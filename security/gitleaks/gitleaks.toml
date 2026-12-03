@@ -1,0 +1,13 @@
+# Configuración de Gitleaks de FORTRESS (POL-05, FTR-SEC-001).
+# Extiende las reglas oficiales; solo agrega excepciones de ruta acotadas.
+title = "FORTRESS"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Archivos que por diseño solo llevan nombres de variables o casos de prueba sin secretos reales"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)security/semgrep/rules/''',
+]

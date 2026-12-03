@@ -1,0 +1,33 @@
+name: fortress-release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    uses: "{{FORTRESS_REPO}}/.github/workflows/fortress-pr.yml@{{FORTRESS_SHA}}" # FORTRESS {{FORTRESS_VERSION}}
+    with:
+      fortress-repo: "{{FORTRESS_REPO}}"
+      fortress-sha: "{{FORTRESS_SHA}}"
+
+  release:
+    needs: gates
+    permissions:
+      contents: write
+    uses: "{{FORTRESS_REPO}}/.github/workflows/fortress-release.yml@{{FORTRESS_SHA}}" # FORTRESS {{FORTRESS_VERSION}}
+    with:
+      fortress-repo: "{{FORTRESS_REPO}}"
+      fortress-sha: "{{FORTRESS_SHA}}"
+      production-url: ${{ vars.PRODUCTION_URL }}
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      EVIDENCE_S3_ENDPOINT: ${{ secrets.EVIDENCE_S3_ENDPOINT }}
+      EVIDENCE_S3_BUCKET: ${{ secrets.EVIDENCE_S3_BUCKET }}
+      EVIDENCE_S3_ACCESS_KEY_ID: ${{ secrets.EVIDENCE_S3_ACCESS_KEY_ID }}
+      EVIDENCE_S3_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCE_S3_SECRET_ACCESS_KEY }}

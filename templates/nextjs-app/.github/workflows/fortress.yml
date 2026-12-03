@@ -1,0 +1,19 @@
+name: fortress
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    uses: "{{FORTRESS_REPO}}/.github/workflows/fortress-pr.yml@{{FORTRESS_SHA}}" # FORTRESS {{FORTRESS_VERSION}}
+    with:
+      fortress-repo: "{{FORTRESS_REPO}}"
+      fortress-sha: "{{FORTRESS_SHA}}"
+      # true solo si el repositorio es público o tiene GitHub Code Security
+      run-codeql: false

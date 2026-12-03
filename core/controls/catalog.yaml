@@ -1,0 +1,466 @@
+# Catálogo de controles de FORTRESS.
+# Cada control pertenece a una política, dice cómo se verifica y a qué marcos corresponde.
+# verification: automated (una máquina lo comprueba) | evidence (una persona deja evidencia fechada)
+# gate: número de la puerta de publicación que lo hace cumplir (null si no bloquea publicaciones)
+# applies_to: always | auth | api | database | storage | payments | admin
+# mapping_status: draft = los identificadores se validan control por control antes de FORTRESS v1.0
+version: 1
+mapping_status: draft
+controls:
+  # ---------- POL-01 Autenticación ----------
+  - id: FTR-AUTH-001
+    policy: POL-01
+    title: Login mediante librería o proveedor probado, sin implementación propia
+    applies_to: auth
+    verification: evidence
+    check: evidence:adr-auth-provider
+    gate: 10
+    mappings: {asvs_5_0: [V6], owasp_top10_2025: [A07], nist_ssdf: [PW.4], cis_v8: ["16"], nist_800_53: [IA-2]}
+  - id: FTR-AUTH-002
+    policy: POL-01
+    title: Cookies de sesión con HttpOnly, Secure y SameSite
+    applies_to: auth
+    verification: automated
+    check: test:security/cookies
+    gate: 5
+    mappings: {asvs_5_0: [V7], owasp_top10_2025: [A07], nist_ssdf: [PW.8], cis_v8: ["16"], nist_800_53: [SC-23]}
+  - id: FTR-AUTH-003
+    policy: POL-01
+    title: Prohibido guardar tokens de sesión en localStorage o sessionStorage
+    applies_to: auth
+    verification: automated
+    check: semgrep:fortress-token-in-web-storage
+    gate: 2
+    mappings: {asvs_5_0: [V7, V3], owasp_top10_2025: [A07], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: []}
+  - id: FTR-AUTH-004
+    policy: POL-01
+    title: MFA obligatorio para administradores de la aplicación
+    applies_to: admin
+    verification: automated
+    check: test:security/admin-mfa
+    gate: 5
+    mappings: {asvs_5_0: [V6], owasp_top10_2025: [A07], nist_ssdf: [PW.1], cis_v8: ["6"], nist_800_53: [IA-2]}
+  # ---------- POL-02 Autorización ----------
+  - id: FTR-AUTHZ-001
+    policy: POL-02
+    title: Matriz ruta por rol probada en CI con denegación por defecto
+    applies_to: always
+    verification: automated
+    check: test:security/access-matrix
+    gate: 5
+    mappings: {asvs_5_0: [V8], owasp_top10_2025: [A01], nist_ssdf: [PW.8], cis_v8: ["6", "16"], nist_800_53: [AC-3, AC-6]}
+  - id: FTR-AUTHZ-002
+    policy: POL-02
+    title: Toda Server Action llama a authorize() o assertPublic()
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-server-action-unguarded
+    gate: 2
+    mappings: {asvs_5_0: [V8], owasp_top10_2025: [A01], nist_ssdf: [PW.5, PW.7], cis_v8: ["16"], nist_800_53: [AC-3]}
+  - id: FTR-AUTHZ-002B
+    policy: POL-02
+    title: Todo Route Handler llama a authorize() o assertPublic()
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-route-handler-unguarded
+    gate: 2
+    mappings: {asvs_5_0: [V8, V4], owasp_top10_2025: [A01], nist_ssdf: [PW.5, PW.7], cis_v8: ["16"], nist_800_53: [AC-3]}
+  # ---------- POL-03 Validación ----------
+  - id: FTR-VAL-001
+    policy: POL-03
+    title: Prohibidos eval y new Function
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-no-eval
+    gate: 2
+    mappings: {asvs_5_0: [V1], owasp_top10_2025: [A05], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-10]}
+  - id: FTR-VAL-002
+    policy: POL-03
+    title: dangerouslySetInnerHTML solo con contenido sanitizado
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-dangerous-html
+    gate: 2
+    mappings: {asvs_5_0: [V1, V3], owasp_top10_2025: [A05], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-10]}
+  - id: FTR-VAL-003
+    policy: POL-03
+    title: Toda Server Action valida su entrada con un esquema
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-server-action-no-schema
+    gate: 2
+    mappings: {asvs_5_0: [V2], owasp_top10_2025: [A05], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-10]}
+  - id: FTR-VAL-004
+    policy: POL-03
+    title: Variables de entorno validadas al arrancar
+    applies_to: always
+    verification: automated
+    check: test:unit/env
+    gate: 4
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PW.9], cis_v8: ["4"], nist_800_53: [CM-6]}
+  - id: FTR-VAL-005
+    policy: POL-03
+    title: Prohibido ejecutar comandos del sistema con texto armado
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-child-process-injection
+    gate: 2
+    mappings: {asvs_5_0: [V1], owasp_top10_2025: [A05], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-10]}
+  # ---------- POL-04 Protección web ----------
+  - id: FTR-WEB-001
+    policy: POL-04
+    title: CSP con nonce, sin unsafe-inline ni unsafe-eval en scripts
+    applies_to: always
+    verification: automated
+    check: test:unit/headers
+    gate: 5
+    mappings: {asvs_5_0: [V3], owasp_top10_2025: [A02, A05], nist_ssdf: [PW.9], cis_v8: ["16"], nist_800_53: [SC-18]}
+  - id: FTR-WEB-002
+    policy: POL-04
+    title: Cabeceras HSTS, X-Content-Type-Options, Referrer-Policy y Permissions-Policy presentes
+    applies_to: always
+    verification: automated
+    check: test:unit/headers
+    gate: 5
+    mappings: {asvs_5_0: [V3, V12], owasp_top10_2025: [A02], nist_ssdf: [PW.9], cis_v8: ["4"], nist_800_53: [SC-8]}
+  - id: FTR-WEB-003
+    policy: POL-04
+    title: Sin X-Powered-By ni versión del servidor
+    applies_to: always
+    verification: automated
+    check: zap:10037
+    gate: 6
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PW.9], cis_v8: ["4"], nist_800_53: [CM-7]}
+  - id: FTR-WEB-004
+    policy: POL-04
+    title: Límite de solicitudes en endpoints públicos
+    applies_to: always
+    verification: automated
+    check: test:unit/rate-limit
+    gate: 5
+    mappings: {asvs_5_0: [V2, V4], owasp_top10_2025: [A06], nist_ssdf: [PW.8], cis_v8: ["16"], nist_800_53: [SC-5]}
+  - id: FTR-WEB-005
+    policy: POL-04
+    title: Llamadas salientes solo a dominios permitidos (SSRF)
+    applies_to: always
+    verification: automated
+    check: test:unit/outbound
+    gate: 5
+    mappings: {asvs_5_0: [V1, V15], owasp_top10_2025: [A01], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SC-7]}
+  - id: FTR-WEB-006
+    policy: POL-04
+    title: Escaneo dinámico pasivo sin alertas FAIL
+    applies_to: always
+    verification: automated
+    check: zap:baseline
+    gate: 6
+    mappings: {asvs_5_0: [V3, V13], owasp_top10_2025: [A02], nist_ssdf: [RV.1], cis_v8: ["16"], nist_800_53: [RA-5]}
+  # ---------- POL-05 Secretos ----------
+  - id: FTR-SEC-001
+    policy: POL-05
+    title: Sin secretos en el código ni el historial
+    applies_to: always
+    verification: automated
+    check: gitleaks
+    gate: 1
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PS.1], cis_v8: ["16"], nist_800_53: [IA-5]}
+  - id: FTR-SEC-002
+    policy: POL-05
+    title: Los agentes no pueden leer archivos de secretos
+    applies_to: always
+    verification: automated
+    check: fortress:hook-tests
+    gate: 7
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PO.5], cis_v8: ["3"], nist_800_53: [AC-6]}
+  - id: FTR-SEC-003
+    policy: POL-05
+    title: .env.example sin valores
+    applies_to: always
+    verification: automated
+    check: fortress:check-env-example
+    gate: 1
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PS.1], cis_v8: ["3"], nist_800_53: [IA-5]}
+  - id: FTR-SEC-004
+    policy: POL-05
+    title: Rotación de secretos registrada
+    applies_to: always
+    verification: evidence
+    check: evidence:secret-rotation-log
+    gate: null
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02], nist_ssdf: [PO.5], cis_v8: ["5"], nist_800_53: [IA-5]}
+  # ---------- POL-06 Dependencias ----------
+  - id: FTR-DEP-001
+    policy: POL-06
+    title: Sin vulnerabilidades conocidas fuera de plazo en dependencias
+    applies_to: always
+    verification: automated
+    check: osv
+    gate: 3
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03], nist_ssdf: [RV.1, PW.4], cis_v8: ["7"], nist_800_53: [SI-2, RA-5]}
+  - id: FTR-DEP-002
+    policy: POL-06
+    title: Actions fijadas por commit y binarios con checksum
+    applies_to: always
+    verification: automated
+    check: fortress:check-workflows
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03, A08], nist_ssdf: [PO.3, PS.2], cis_v8: ["2", "16"], nist_800_53: [SR-3, SI-7]}
+  - id: FTR-DEP-003
+    policy: POL-06
+    title: pnpm con minimumReleaseAge y scripts de instalación bloqueados
+    applies_to: always
+    verification: automated
+    check: fortress:check-package-manager
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03], nist_ssdf: [PO.3], cis_v8: ["2"], nist_800_53: [SR-3]}
+  - id: FTR-DEP-004
+    policy: POL-06
+    title: Lockfile congelado en CI
+    applies_to: always
+    verification: automated
+    check: ci:frozen-lockfile
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03, A08], nist_ssdf: [PS.2], cis_v8: ["2"], nist_800_53: [CM-14]}
+  - id: FTR-DEP-005
+    policy: POL-06
+    title: Workflows sin patrones peligrosos (zizmor)
+    applies_to: always
+    verification: automated
+    check: zizmor
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03, A08], nist_ssdf: [PO.3, PO.5], cis_v8: ["16"], nist_800_53: [SR-3]}
+  - id: FTR-DEP-006
+    policy: POL-06
+    title: SBOM generado en cada versión
+    applies_to: always
+    verification: automated
+    check: ci:sbom
+    gate: 10
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03], nist_ssdf: [PS.3], cis_v8: ["2"], nist_800_53: [CM-8]}
+  # ---------- POL-07 API ----------
+  - id: FTR-API-001
+    policy: POL-07
+    title: CORS cerrado por defecto
+    applies_to: api
+    verification: automated
+    check: test:security/cors
+    gate: 5
+    mappings: {asvs_5_0: [V4, V3], owasp_top10_2025: [A02], nist_ssdf: [PW.9], cis_v8: ["16"], nist_800_53: [AC-4]}
+  - id: FTR-API-002
+    policy: POL-07
+    title: Errores de API sin trazas ni detalles internos
+    applies_to: always
+    verification: automated
+    check: test:unit/errors
+    gate: 5
+    mappings: {asvs_5_0: [V16, V4], owasp_top10_2025: [A10], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-11]}
+  - id: FTR-API-003
+    policy: POL-07
+    title: Tamaño máximo de cuerpo en endpoints
+    applies_to: api
+    verification: automated
+    check: test:security/body-limit
+    gate: 5
+    mappings: {asvs_5_0: [V4], owasp_top10_2025: [A06], nist_ssdf: [PW.8], cis_v8: ["16"], nist_800_53: [SC-5]}
+  # ---------- POL-08 Base de datos ----------
+  - id: FTR-DB-001
+    policy: POL-08
+    title: Sin SQL armado con texto
+    applies_to: database
+    verification: automated
+    check: semgrep:fortress-sql-string-building
+    gate: 2
+    mappings: {asvs_5_0: [V1], owasp_top10_2025: [A05], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-10]}
+  - id: FTR-DB-002
+    policy: POL-08
+    title: Row Level Security en toda tabla expuesta (Supabase)
+    applies_to: database
+    verification: automated
+    check: fortress:check-rls
+    gate: 5
+    mappings: {asvs_5_0: [V8, V14], owasp_top10_2025: [A01], nist_ssdf: [PW.9], cis_v8: ["3", "6"], nist_800_53: [AC-3]}
+  - id: FTR-DB-003
+    policy: POL-08
+    title: Usuarios de base de datos por ambiente con mínimo privilegio
+    applies_to: database
+    verification: evidence
+    check: evidence:db-roles
+    gate: 10
+    mappings: {asvs_5_0: [V14, V13], owasp_top10_2025: [A01, A02], nist_ssdf: [PO.5], cis_v8: ["5", "6"], nist_800_53: [AC-6]}
+  # ---------- POL-09 Registro ----------
+  - id: FTR-LOG-001
+    policy: POL-09
+    title: Eventos de seguridad registrados en JSON con correlación
+    applies_to: always
+    verification: automated
+    check: test:unit/logger
+    gate: 5
+    mappings: {asvs_5_0: [V16], owasp_top10_2025: [A09], nist_ssdf: [PW.1], cis_v8: ["8"], nist_800_53: [AU-2, AU-3]}
+  - id: FTR-LOG-002
+    policy: POL-09
+    title: Redacción automática de secretos y datos personales en registros
+    applies_to: always
+    verification: automated
+    check: test:unit/logger
+    gate: 5
+    mappings: {asvs_5_0: [V16, V14], owasp_top10_2025: [A09], nist_ssdf: [PW.5], cis_v8: ["3", "8"], nist_800_53: [AU-9]}
+  - id: FTR-LOG-003
+    policy: POL-09
+    title: Prohibido console.log de objetos de sesión, tokens o contraseñas
+    applies_to: always
+    verification: automated
+    check: semgrep:fortress-log-sensitive
+    gate: 2
+    mappings: {asvs_5_0: [V16], owasp_top10_2025: [A09], nist_ssdf: [PW.5], cis_v8: ["3"], nist_800_53: [AU-9]}
+  # ---------- POL-10 Backups ----------
+  - id: FTR-BAK-001
+    policy: POL-10
+    title: Prueba de restauración trimestral dentro del RTO
+    applies_to: database
+    verification: evidence
+    check: evidence:restore-test
+    gate: null
+    mappings: {asvs_5_0: [V14], owasp_top10_2025: [], nist_ssdf: [PO.5], cis_v8: ["11"], nist_800_53: [CP-9, CP-10]}
+  # ---------- POL-11 Ambientes ----------
+  - id: FTR-ENV-001
+    policy: POL-11
+    title: Producción solo desde etiqueta v* y ambiente protegido
+    applies_to: always
+    verification: automated
+    check: fortress:check-workflows
+    gate: 7
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A02, A08], nist_ssdf: [PO.5, PS.1], cis_v8: ["4"], nist_800_53: [CM-3]}
+  - id: FTR-ENV-002
+    policy: POL-11
+    title: Despliegue automático a producción del proveedor desactivado
+    applies_to: always
+    verification: automated
+    check: fortress:check-vercel-config
+    gate: 7
+    mappings: {asvs_5_0: [V13], owasp_top10_2025: [A08], nist_ssdf: [PO.5], cis_v8: ["4"], nist_800_53: [CM-3]}
+  # ---------- POL-12 Revisión ----------
+  - id: FTR-REL-001
+    policy: POL-12
+    title: Paquete de evidencias por versión
+    applies_to: always
+    verification: automated
+    check: fortress:evidence
+    gate: 10
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A08], nist_ssdf: [PS.3, PO.4], cis_v8: ["16"], nist_800_53: [CM-3]}
+  - id: FTR-REL-002
+    policy: POL-12
+    title: Rutas protegidas con CODEOWNERS
+    applies_to: always
+    verification: automated
+    check: fortress:check-codeowners
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A08], nist_ssdf: [PS.1], cis_v8: ["16"], nist_800_53: [CM-5]}
+  - id: FTR-REL-003
+    policy: POL-12
+    title: Etiqueta de versión creada por una persona autorizada
+    applies_to: always
+    verification: evidence
+    check: github:tag-ruleset
+    gate: 9
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A08], nist_ssdf: [PS.1], cis_v8: ["6"], nist_800_53: [CM-5]}
+  # ---------- POL-13 Identidad ----------
+  - id: FTR-IAM-001
+    policy: POL-13
+    title: 2FA obligatorio en la organización de GitHub
+    applies_to: always
+    verification: automated
+    check: ops:access-review
+    gate: null
+    mappings: {asvs_5_0: [V6], owasp_top10_2025: [A07], nist_ssdf: [PO.5], cis_v8: ["6"], nist_800_53: [IA-2]}
+  - id: FTR-IAM-002
+    policy: POL-13
+    title: Revisión trimestral de miembros, permisos y tokens
+    applies_to: always
+    verification: evidence
+    check: evidence:access-review
+    gate: null
+    mappings: {asvs_5_0: [V8], owasp_top10_2025: [A01], nist_ssdf: [PO.2, PO.5], cis_v8: ["5", "6"], nist_800_53: [AC-2]}
+  - id: FTR-IAM-003
+    policy: POL-13
+    title: Dos propietarios de la organización, personas distintas
+    applies_to: always
+    verification: evidence
+    check: evidence:access-review
+    gate: null
+    mappings: {asvs_5_0: [], owasp_top10_2025: [], nist_ssdf: [PO.2], cis_v8: ["5"], nist_800_53: [AC-5]}
+  # ---------- POL-14 Vulnerabilidades ----------
+  - id: FTR-VUL-001
+    policy: POL-14
+    title: Análisis estático sin hallazgos altos o críticos abiertos
+    applies_to: always
+    verification: automated
+    check: semgrep
+    gate: 2
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [], nist_ssdf: [PW.7, RV.1], cis_v8: ["16"], nist_800_53: [RA-5]}
+  - id: FTR-VUL-002
+    policy: POL-14
+    title: Análisis semántico CodeQL (repos públicos o con Code Security)
+    applies_to: always
+    verification: automated
+    check: codeql
+    gate: 2
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [], nist_ssdf: [PW.7], cis_v8: ["16"], nist_800_53: [RA-5]}
+  - id: FTR-VUL-003
+    policy: POL-14
+    title: SECURITY.md con canal de reporte
+    applies_to: always
+    verification: automated
+    check: fortress:check-project
+    gate: 4
+    mappings: {asvs_5_0: [], owasp_top10_2025: [], nist_ssdf: [RV.1], cis_v8: ["16"], nist_800_53: [SI-2]}
+  # ---------- POL-15 Clasificación ----------
+  - id: FTR-DATA-001
+    policy: POL-15
+    title: Todo tipo de dato del proyecto clasificado
+    applies_to: always
+    verification: automated
+    check: fortress:check-project
+    gate: 4
+    mappings: {asvs_5_0: [V14], owasp_top10_2025: [A04], nist_ssdf: [PO.1], cis_v8: ["3"], nist_800_53: [RA-2]}
+  # ---------- POL-16 Proveedores ----------
+  - id: FTR-VEN-001
+    policy: POL-16
+    title: Proveedores revisados y vigentes en vendors.yaml
+    applies_to: always
+    verification: automated
+    check: fortress:check-vendors
+    gate: 8
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03], nist_ssdf: [PO.1], cis_v8: ["15"], nist_800_53: [SA-9, SR-6]}
+  # ---------- Transversales ----------
+  - id: FTR-EXC-001
+    policy: POL-14
+    title: Excepciones vigentes, con dueño, máximo 90 días y 2 renovaciones
+    applies_to: always
+    verification: automated
+    check: fortress:check-exceptions
+    gate: 8
+    mappings: {asvs_5_0: [], owasp_top10_2025: [], nist_ssdf: [RV.2], cis_v8: ["7"], nist_800_53: [PM-4]}
+  - id: FTR-TM-001
+    policy: POL-12
+    title: Modelo de amenazas actualizado en PR con etiqueta riesgo-nuevo
+    applies_to: always
+    verification: automated
+    check: fortress:check-threat-model
+    gate: 4
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A06], nist_ssdf: [PW.1, PW.2], cis_v8: ["16"], nist_800_53: [SA-11]}
+  - id: FTR-VER-001
+    policy: POL-12
+    title: Versión de FORTRESS soportada
+    applies_to: always
+    verification: automated
+    check: fortress:check-support
+    gate: 7
+    mappings: {asvs_5_0: [V15], owasp_top10_2025: [A03], nist_ssdf: [PO.3], cis_v8: ["2"], nist_800_53: [SA-22]}
+  - id: FTR-ERR-001
+    policy: POL-03
+    title: Ante un error, falla cerrada y sin trazas al usuario
+    applies_to: always
+    verification: automated
+    check: test:unit/errors
+    gate: 5
+    mappings: {asvs_5_0: [V16], owasp_top10_2025: [A10], nist_ssdf: [PW.5], cis_v8: ["16"], nist_800_53: [SI-11]}
