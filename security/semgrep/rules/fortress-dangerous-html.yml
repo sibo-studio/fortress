@@ -10,8 +10,5 @@ rules:
       - pattern-either:
           - pattern: '<$EL dangerouslySetInnerHTML={{__html: $X}} />'
           - pattern: "{dangerouslySetInnerHTML: {__html: $X}}"
-      - metavariable-pattern:
-          metavariable: $X
-          patterns:
-            - pattern: $Y
-            - pattern-not: sanitizeHtml(...)
+      - pattern-not: '<$EL dangerouslySetInnerHTML={{__html: sanitizeHtml(...)}} />'
+      - pattern-not: "{dangerouslySetInnerHTML: {__html: sanitizeHtml(...)}}"
